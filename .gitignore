@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+data/
+paper/
+reports/
+*.jsonl
+.env
