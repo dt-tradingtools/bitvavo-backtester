@@ -88,6 +88,42 @@ class BacktestTests(unittest.TestCase):
         self.assertEqual(rsi(up, 49, 14), 100.0)
 
 
+class RobustnessTests(unittest.TestCase):
+    def test_expand_grid(self):
+        from bvbt.robust import expand_grid
+        self.assertEqual(expand_grid("sma:10/20,50/100"), ["sma:10,50", "sma:10,100", "sma:20,50", "sma:20,100"])
+        self.assertEqual(expand_grid("buyhold"), ["buyhold"])
+
+    def test_invalid_combos_are_skipped_and_oos_is_separate(self):
+        from bvbt.robust import run_robustness
+        closes = [100 + 10 * ((k // 15) % 2) + k * 0.1 for k in range(400)]
+        res = run_robustness(candles_from(closes), "sma:5/50,20/40", "BTC-EUR", "1h", oos_share=0.3)
+        self.assertEqual(len(res.in_sample), 2)  # fast must be < slow, so sma:50,20 and sma:50,40 are skipped
+        self.assertEqual(len(res.skipped), 2)
+        self.assertEqual(res.split_ts, int(400 * 0.7) * HOUR)
+        self.assertEqual({r.spec for r in res.in_sample}, {r.spec for r in res.out_of_sample})
+
+    def test_out_of_sample_trades_only_after_split(self):
+        from bvbt.robust import run_robustness
+        import bvbt.robust as robust
+        seen = []
+        original = robust.run_backtest
+
+        def spy(candles, strategy, *args, **kwargs):
+            result = original(candles, strategy, *args, **kwargs)
+            seen.append((candles[0].ts, result))
+            return result
+        robust.run_backtest = spy
+        try:
+            res = run_robustness(candles_from([100 + (k % 30) for k in range(300)]), "breakout:10/20", "BTC-EUR", "1h")
+        finally:
+            robust.run_backtest = original
+        oos_results = [r for start, r in seen if start > 0]
+        for r in oos_results:
+            for t in r.portfolio.trades:
+                self.assertGreater(t.ts, res.split_ts)
+
+
 class ClaudeStrategyTests(unittest.TestCase):
     def make(self, reply_text, **kwargs):
         from bvbt.claude_strategy import ClaudeStrategy

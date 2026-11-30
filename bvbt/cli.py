@@ -77,6 +77,18 @@ def cmd_compare(args) -> None:
     print("\nEdge = strategy return minus buy & hold over the same period (buy & hold starts after each strategy's warm-up).")
 
 
+def cmd_robust(args) -> None:
+    from .robust import print_robustness, run_robustness, write_robustness_report
+    candles = load_candles(args.market, args.interval, args.days)
+    print(f"Loaded {len(candles)} closed {args.interval} candles for {args.market}. "
+          f"Out-of-sample share: {args.oos:.0%}. Costs: fee {args.fee:.2%}, slippage {args.slippage:.2%}")
+    res = run_robustness(candles, args.grid, args.market, args.interval, args.cash,
+                         Costs(args.fee, args.slippage), args.oos)
+    print_robustness(res)
+    safe = args.grid.replace(":", "_").replace(",", "-").replace("/", "+")
+    print(f"\nReport: {write_robustness_report(res, args.out, f'robust_{args.market}_{args.interval}_{safe}')}")
+
+
 def main(argv: list[str] | None = None) -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -95,6 +107,15 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--strategies", nargs="+", default=["buyhold", "sma:20,50", "sma:50,200", "rsi:14,30,70", "breakout:20"])
     p.add_argument("--days", type=float, default=365)
     p.set_defaults(func=cmd_compare)
+
+    p = sub.add_parser("robust", help="parameter sensitivity on a grid + out-of-sample test")
+    _add_market_args(p); _add_cost_args(p)
+    p.add_argument("--grid", required=True,
+                   help="strategy with alternatives separated by '/', e.g. sma:10/20/30,50/100/200 or breakout:10/20/30,5/10")
+    p.add_argument("--oos", type=float, default=0.3, help="share of the newest candles kept out-of-sample (0.1-0.5)")
+    p.add_argument("--days", type=float, default=1000)
+    p.add_argument("--out", default="reports")
+    p.set_defaults(func=cmd_robust)
 
     p = sub.add_parser("paper", help="paper-trade forward on live candles (simulated money)")
     psub = p.add_subparsers(dest="paper_command", required=True)

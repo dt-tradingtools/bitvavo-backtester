@@ -42,6 +42,19 @@ sma:50,200               -15.79%    -3.40%   -12.39%   -45.99%       5     13.42
 
 To add your own, subclass `Strategy` in `bvbt/strategies.py` and return a target exposure between 0 and 1, or `None` to keep the position.
 
+## Robustness test
+
+One good backtest can be luck. `robust` checks two things:
+
+1. **Parameter sensitivity:** every combination of a parameter grid is tested. If only a narrow island of settings beats buy & hold, the result is probably overfitted.
+2. **Out-of-sample:** the newest part of the history (default 30 %) is held back. The best setting is chosen on the older part only, then tested on the held-back candles.
+
+```bash
+python -m bvbt robust --market BTC-EUR --interval 1d --days 1000 --grid "breakout:10/15/20/30/40,5/10/15"
+```
+
+Alternatives are separated by `/`, parameters by `,`. Invalid combinations (e.g. `sma:50,20`) are skipped. The HTML report shows both tables and a plain-language verdict; a CSV and JSON are written next to it.
+
 ## Paper trading
 
 ```bash
